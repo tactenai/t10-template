@@ -4,6 +4,17 @@ What each release of the template changes, newest first, and what a project must
 
 Releases are git tags on the template; how to make one, and how a project takes it, is [`docs/template-updates.md`](docs/template-updates.md). A change that needs nothing from a project bumps the last number; one that asks a project to do something bumps the middle one and says what under **In a project**.
 
+## v0.16.1 (Dec 4, 2026)
+
+- **Server pins** (`platform/foundation/config/server/versions.env`) are Dec 4's `latest`, each built from its repo's `main`. They bring:
+  - collab's ontology in the current style: a task's steps are transitions of its state, a step may be closed to assistants, and its search runs through t10-modkit's `ontology/search`;
+  - Ti and Pi (agent-ti, agent-pi, t10-agents) taking a record's steps from the transitions open on it, picking open values, and correcting a refused call from its details;
+  - Workbench's New for you: a menu entry's unread count leads to its notifications on the page, and the web kit's ontology forms with open values and transitions;
+  - ai-gateway's `anthropic` provider set from the environment (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH`, `ANTHROPIC_MAX_OUTPUT_TOKENS`, `ANTHROPIC_TIMEOUT`), with no address shipped for `vendor-anthropic`. The template mounts its own model config, so this changes nothing here.
+- auth-server, t10-knowledge, t10-automations and t10-console are unchanged.
+
+**In a project:** nothing. A server override of a foundation image in `site/config/server/versions.env` keeps its old pin; remove it to take these.
+
 ## v0.16.0 (Dec 4, 2026)
 
 - **t10-modkit v0.9.0**, with **`ontology/search`**: a search's filter, sort, cursor and free text, compiled to SQL over a module's map of properties to columns (`search.Compile`) or run over rows in memory (`search.Rows`), in the same order: by the sort property, then by ID, both in the sort's direction. A module no longer writes its own paging.
