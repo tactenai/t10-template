@@ -5,6 +5,7 @@
     "account": {
       "label": "Account",
       "label_zh": "客户单位",
+      "filter_ops": ["eq", "in", "lt", "gt", "contains", "and"],
       "description": "An organisation a rep sells to. Private to its rep.",
       "title": "name",
       "implements": [],
@@ -30,6 +31,7 @@
     "stakeholder": {
       "label": "Stakeholder",
       "label_zh": "关键人",
+      "filter_ops": ["eq", "in", "lt", "gt", "contains", "and"],
       "description": "A person at an account who matters to a deal. The pack adds the fields a company keeps about people.",
       "title": "name",
       "implements": [
@@ -57,6 +59,7 @@
     "deal": {
       "label": "Deal",
       "label_zh": "商机项目",
+      "filter_ops": ["eq", "in", "lt", "gt", "contains", "and"],
       "description": "One opportunity at an account, scored from its ledger.",
       "title": "name",
       "implements": [],
@@ -132,6 +135,7 @@
     "record": {
       "label": "Record",
       "label_zh": "行动记录",
+      "filter_ops": ["eq", "in", "lt", "gt", "contains", "and"],
       "description": "One fact in the ledger. Never edited; an undo writes a compensating record.",
       "title": "summary",
       "implements": [],
@@ -159,6 +163,7 @@
     "item": {
       "label": "Meeting or to-do",
       "label_zh": "日程待办",
+      "filter_ops": ["eq", "in", "lt", "gt", "contains", "and"],
       "title": "title",
       "implements": [
         "t10:HasDeadline"
@@ -177,6 +182,7 @@
     "ticket": {
       "label": "Ticket",
       "label_zh": "工单",
+      "filter_ops": ["eq", "in", "lt", "gt", "contains", "and"],
       "title": "title",
       "implements": [],
       "properties": {
