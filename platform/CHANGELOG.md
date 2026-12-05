@@ -4,6 +4,20 @@ What each release of the template changes, newest first, and what a project must
 
 Releases are git tags on the template; how to make one, and how a project takes it, is [`docs/template-updates.md`](docs/template-updates.md). A change that needs nothing from a project bumps the last number; one that asks a project to do something bumps the middle one and says what under **In a project**.
 
+## v0.17.0 (Dec 5, 2026)
+
+- **t10-modkit v0.12.1**, which makes a module's ontology easier for agents:
+  - `<prefix>_describe` answers an index of types, or the types asked for with the tenant layer folded in, in one language (`language`);
+  - a search takes `ne`, `not_in`, `exists` and `or` on a type that declares `Ops: search.All`, `"$me"` on a reference to a person, and `count_by` on a type with a `Count`;
+  - `<prefix>_activity` says how drafts ended (`closed`);
+  - generated tools name their module and role in `_meta`, so ai-gateway's `object_get` opens a module's references, and no module may take the prefix `object`;
+  - an agent may draft several changes as one batch, which the person confirms or dismisses together (`POST /v1/proposals/groups/{id}/confirm` and `/dismiss`); confirming applies each it can.
+  - an action whose `Apply` returns an empty `Result`, as the scaffold's `note.edit` does, now answers the object it acted on, and its undo and done entries name it (v0.12.1).
+- **The scaffold's example declares `Ops: search.All` and a `Count`** over `search.Count`, so a new module takes every search operator and counts by value. Its pinned `module/ontology.json` carries the new `filter_ops` and `count_by`.
+- **The ontology conformance suite** (`platform/tests/ontology/`) is the workspace's of Dec 5: every object type must declare `filter_ops`, and it checks the operators a type claims, `count_by`, `"$me"`, the agent's describe, closed drafts, `_meta` on generated tools, and batches.
+
+**In a project:** in each module, `go get github.com/xiant10/t10-modkit@v0.12.1 && go mod tidy` in `modules/<id>/src/`, then `make update-ontology MODULE=<id>` (its descriptor now carries `filter_ops`, which the suite requires) and `make contract MODULE=<id>`. A module on `ontology/search` adds `Ops: search.All` to each type to take the new operators, and a `Count` to let a search count by value ([`docs/module.md`](docs/module.md#model-its-ontology)). The proposals table gains two columns at its next start.
+
 ## v0.16.1 (Dec 4, 2026)
 
 - **Server pins** (`platform/foundation/config/server/versions.env`) are Dec 4's `latest`, each built from its repo's `main`. They bring:

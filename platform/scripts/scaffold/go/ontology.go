@@ -103,8 +103,11 @@ func newOntology(s *Server, store *notes, p ontology.ProposalStore, u ontology.U
 		Transitions: map[string][]ontology.Transition{"state": noteSteps},
 		DefaultSort: ontology.Sort{Property: "updated_at", Desc: true},
 		TextSearch:  []string{"title", "body"},
-		Search:      store.search,
-		Get:         store.get,
+		// ontology/search runs ne, not_in, exists and or too, and with Count a search may count by value.
+		Ops:    search.All,
+		Search: store.search,
+		Count:  store.count,
+		Get:    store.get,
 		View: func(_ context.Context, _ module.Caller, r note) ontology.Object {
 			return ontology.Object{ID: r.ID, Title: r.Title, Revision: r.Revision, Properties: facts(r)}
 		},
@@ -192,6 +195,20 @@ func (n *notes) search(_ context.Context, c module.Caller, q ontology.Query) ([]
 		}
 	}
 	return search.Rows(mine, func(r note) string { return r.ID }, facts, q), nil
+}
+
+// count is how many of the caller's notes match a search, for total and count_by: search.Count
+// over the same rows. In SQL it's a count(*) with search.Where beside the scope.
+func (n *notes) count(_ context.Context, c module.Caller, q ontology.Query, limit int) (int, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var mine []note
+	for _, r := range n.tenant(c.TenantID) {
+		if visible(c, *r) {
+			mine = append(mine, *r)
+		}
+	}
+	return search.Count(mine, facts, q, limit), nil
 }
 
 func (n *notes) get(_ context.Context, c module.Caller, id string) (note, error) {

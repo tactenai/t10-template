@@ -547,6 +547,25 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 		const props = { ...(descriptor?.object_types?.[type]?.properties ?? {}), ...(descriptor?.tenant?.object_types?.[type]?.properties ?? {}) };
 		return Object.entries(props).filter(([, p]: [string, Json]) => p?.sensitivity).map(([k]) => k);
 	};
+	// A type's properties with its tenant layer's, values merged, as the agent's describe answers them.
+	const propertiesOf = (type: string): Record<string, Json> => {
+		const layer = descriptor?.tenant?.object_types?.[type];
+		const out: Record<string, Json> = { ...(descriptor?.object_types?.[type]?.properties ?? {}), ...(layer?.properties ?? {}) };
+		for (const [name, values] of Object.entries(layer?.values ?? {}) as [string, string[]][]) {
+			if (out[name]) out[name] = { ...out[name], values: [...new Set([...(out[name].values ?? []), ...values])] };
+		}
+		return out;
+	};
+	// The agent's describe of every type, in calls of at most 20 types, merged.
+	const describeAll = async (token = agent): Promise<Json> => {
+		const types = Object.keys(descriptor?.object_types ?? {});
+		let out: Json = { types: {}, actions: {} };
+		for (let i = 0; i < types.length; i += 20) {
+			const d = await toolData(`${prefix}_describe`, { types: types.slice(i, i + 20) }, token);
+			out = { ...d, types: { ...out.types, ...d.types }, actions: { ...out.actions, ...(d.actions ?? {}) } };
+		}
+		return out;
+	};
 	// An object in_scope sees with a value in a sensitive property, as in_scope reads it.
 	let sensitiveObject: Json | null | undefined;
 	const findSensitive = async (): Promise<Json | null> => {
@@ -579,6 +598,94 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 		return names;
 	};
 
+	// Search operators and counts, as each type's filter_ops and count_by say.
+	const searchOf = (type: string, b: Json) => call("POST", `/v1/objects/${encodeURIComponent(type)}/search`, person, b);
+	const totalOf = async (type: string, filter?: Json): Promise<number | undefined> => {
+		const a = await searchOf(type, { limit: 1, ...(filter ? { filter } : {}) });
+		must(a.status === 200, `a search of ${type} with ${JSON.stringify(filter)} answered ${a.status} ${a.text}`);
+		return a.body.total_capped ? undefined : a.body.total;
+	};
+	const extraOps = ["ne", "not_in", "exists", "or"];
+	// A property each operator can test, and a value of it: a non-sensitive enum with values, else a string.
+	const probeOf = (type: string): { name: string; value: string } | undefined => {
+		const props = Object.entries(propertiesOf(type)).filter(([, p]: [string, Json]) => !p.sensitivity);
+		const e = props.find(([, p]: [string, Json]) => p.type === "enum" && (p.values ?? []).length > 0);
+		if (e) return { name: e[0], value: e[1].values[0] };
+		const str = props.find(([, p]: [string, Json]) => p.type === "string");
+		return str ? { name: str[0], value: "conformance" } : undefined;
+	};
+	await check("filter_ops are what search takes", async () => {
+		for (const [type, t] of Object.entries(descriptor.object_types) as [string, Json][]) {
+			const ops: string[] = t.filter_ops ?? [];
+			for (const base of ["eq", "in", "lt", "gt", "contains", "and"]) must(ops.includes(base), `${type}'s filter_ops leaves out ${base}`);
+			const probe = probeOf(type);
+			if (!probe) continue;
+			const { name, value } = probe;
+			const filters: Record<string, Json> = {
+				ne: { property: name, op: "ne", value },
+				not_in: { property: name, op: "not_in", value: [value] },
+				exists: { property: name, op: "exists", value: true },
+				or: { or: [{ property: name, op: "eq", value }] },
+			};
+			for (const op of extraOps) {
+				const a = await searchOf(type, { limit: 1, filter: filters[op] });
+				if (ops.includes(op)) must(a.status === 200, `${type} claims ${op}, but a search with it answered ${a.status} ${a.text}`);
+				else must(a.status === 400 && a.body?.error === "filter_not_allowed", `${type} doesn't claim ${op}, but a search with it answered ${a.status} ${a.text}`);
+			}
+			// What they keep adds up: eq and ne, exists true and false, split the type.
+			if (ops.includes("ne") && ops.includes("exists")) {
+				const all = await totalOf(type);
+				const eq = await totalOf(type, { property: name, op: "eq", value });
+				const ne = await totalOf(type, filters.ne);
+				const set = await totalOf(type, filters.exists);
+				const unset = await totalOf(type, { property: name, op: "exists", value: false });
+				if (all !== undefined && eq !== undefined && ne !== undefined && set !== undefined && unset !== undefined) {
+					must(eq + ne === all, `${type}.${name}: eq ${eq} and ne ${ne} don't add up to ${all}`);
+					must(set + unset === all, `${type}.${name}: exists true ${set} and false ${unset} don't add up to ${all}`);
+				}
+			}
+		}
+	});
+	const countable = Object.entries(descriptor?.object_types ?? {}).find(([, t]: [string, Json]) => t.count_by === true)?.[0];
+	await check(
+		"count_by counts add up to the total",
+		async () => {
+			const type = countable as string;
+			const name = Object.entries(propertiesOf(type)).find(([, p]: [string, Json]) => !p.sensitivity && (p.type === "boolean" || p.type === "enum"))?.[0];
+			must(name, `${type} has count_by but no enum or boolean property to count by`);
+			const a = await searchOf(type, { count_by: name, limit: 0 });
+			must(a.status === 200 && Array.isArray(a.body.counts) && a.body.objects.length === 0, `count_by ${name} with limit 0 answered ${a.status} ${a.text.slice(0, 300)}`);
+			if (!a.body.total_capped && !a.body.counts.some((c: Json) => c.capped)) {
+				const sum = a.body.counts.reduce((n: number, c: Json) => n + c.count, 0);
+				must(sum === a.body.total, `${type} by ${name}: counts add up to ${sum}, the total is ${a.body.total}`);
+			}
+			const other = Object.entries(descriptor.object_types).find(([, t]: [string, Json]) => t.count_by !== true)?.[0];
+			if (other) {
+				const refused = await searchOf(other, { count_by: probeOf(other)?.name ?? "x", limit: 0 });
+				must(refused.status === 400, `count_by on ${other}, which can't count, answered ${refused.status}`);
+			}
+		},
+		countable ? undefined : "no type says count_by",
+	);
+	const meType = Object.keys(descriptor?.object_types ?? {}).find((t) => Object.values(propertiesOf(t)).some((p: Json) => p.type === "ref" && p.to === "auth:user" && !p.sensitivity));
+	await check(
+		'"$me" stands for the caller on a reference to auth:user',
+		async () => {
+			const type = meType as string;
+			const name = Object.entries(propertiesOf(type)).find(([, p]: [string, Json]) => p.type === "ref" && p.to === "auth:user" && !p.sensitivity)![0];
+			const a = await searchOf(type, { limit: 100, filter: { property: name, op: "eq", value: "$me" } });
+			must(a.status === 200, `${type}.${name} eq "$me" answered ${a.status} ${a.text}`);
+			const values = new Set((a.body.objects as Json[]).map((o) => o.properties?.[name]));
+			must(values.size <= 1 && [...values].every((v) => typeof v === "string" && v.startsWith("auth:user:")), `${type}.${name} eq "$me" found ${[...values]}`);
+			if ((descriptor.object_types[type].filter_ops ?? []).includes("ne")) {
+				const all = await totalOf(type);
+				const ne = await totalOf(type, { property: name, op: "ne", value: "$me" });
+				if (all !== undefined && ne !== undefined && !a.body.total_capped) must(a.body.total + ne === all, `"$me": eq ${a.body.total} and ne ${ne} don't add up to ${all}`);
+			}
+		},
+		meType ? undefined : "no type has a reference to auth:user",
+	);
+
 	await check("tools are generated and listed the same with no token and an agent's", async () => {
 		const anonymous = await listTools();
 		const names = anonymous.map((t) => t.name);
@@ -586,6 +693,21 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 		if (!generatedNames().includes(`${prefix}_act`)) must(!names.includes(`${prefix}_act`), `${prefix}_act is listed with no action an agent may apply`);
 		const withToken = await listTools(agent);
 		must(JSON.stringify(withToken) === JSON.stringify(anonymous), "the list with an agent's token differs from the one with no token");
+	});
+
+	await check("generated tools name their module and role in _meta, and no other tool does", async () => {
+		const listed = await listTools();
+		const generated = new Set(generatedNames());
+		for (const t of listed) {
+			const meta = t._meta?.["t10/ontology"];
+			if (generated.has(t.name)) {
+				const role = t.name.slice(prefix.length + 1);
+				must(meta?.module === descriptor.module && meta?.tool === role, `${t.name}'s _meta["t10/ontology"] is ${JSON.stringify(meta)}, not {module: ${descriptor.module}, tool: ${role}}`);
+			} else {
+				must(meta === undefined, `${t.name}, not a generated tool, carries _meta["t10/ontology"]`);
+			}
+		}
+		must(prefix !== "object", "the module's prefix is object, which the gateway reserves");
 	});
 
 	await check("tool results are marked as data", async () => {
@@ -638,11 +760,107 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 		const again = await tool(`${prefix}_withdraw`, { proposal_id: id });
 		must(again.error === "proposal_closed", `withdrawing it again answered ${again.error ?? "a result"}`);
 	});
+	const batchOf = async (n: number, extra: Json[] = []): Promise<Json[]> => {
+		const b = await body(config.apply);
+		const one = { action: config.apply.action, ...(b.object ? { object: b.object } : {}), params: b.params };
+		return [...Array.from({ length: n }, () => one), ...extra];
+	};
+	const openCount = async () => ((await call("GET", "/v1/proposals", person)).body?.proposals ?? []).length;
+	await check("a batch is one group, and a refused batch stores nothing", async () => {
+		const before = await openCount();
+		const refused = await tool(`${prefix}_propose`, { title: "Conformance refused batch", drafts: await batchOf(1, [{ action: "conformance.nothing", params: {} }]) });
+		must(refused.error === "invalid_params" && Array.isArray(refused.details?.drafts) && refused.details.drafts[0]?.index === 1, `a batch with an unknown action answered ${refused.text.slice(0, 300)}`);
+		must((await openCount()) === before, "a refused batch stored drafts");
+		const made = await toolData(`${prefix}_propose`, { title: "Conformance batch", drafts: await batchOf(2) });
+		must(typeof made.group?.id === "string" && made.group.title === "Conformance batch" && made.proposals?.length === 2, `a batch answered ${JSON.stringify(made)}`);
+		const listed = (await call("GET", "/v1/proposals", person)).body.proposals.filter((p: Json) => p.group?.id === made.group.id);
+		must(listed.length === 2, `GET /v1/proposals lists ${listed.length} drafts with the group`);
+		const both = await tool(`${prefix}_propose`, { action: config.apply.action, title: "x", drafts: await batchOf(2) });
+		must(both.error === "invalid_arguments", `action and drafts together answered ${both.error ?? "a draft"}`);
+	});
+	await check("a group confirm answers every draft and applies each it can", async () => {
+		const made = await toolData(`${prefix}_propose`, { title: "Conformance confirm", drafts: await batchOf(2) });
+		const other = await call("POST", `/v1/proposals/groups/${encodeURIComponent(made.group.id)}/confirm`, outsider);
+		must(other.status === 404, `someone else's group confirm answered ${other.status}`);
+		const done = await call("POST", `/v1/proposals/groups/${encodeURIComponent(made.group.id)}/confirm`, person);
+		must(done.status === 200 && done.body.results?.length === 2 && done.body.results.every((r: Json) => r.object), `the group confirm answered ${done.status} ${done.text.slice(0, 300)}`);
+		const again = await call("POST", `/v1/proposals/groups/${encodeURIComponent(made.group.id)}/dismiss`, person);
+		must(again.status === 409 && again.body?.error === "proposal_closed", `dismissing a confirmed group answered ${again.status}`);
+		if (config.apply.object) {
+			// Someone changes the object first: every draft is answered, and any refused, such as stale, is kept open.
+			const stale = await toolData(`${prefix}_propose`, { title: "Conformance stale", drafts: await batchOf(2) });
+			must((await apply(config.apply)).status === 200, "applying the apply fixture failed");
+			const answered = await call("POST", `/v1/proposals/groups/${encodeURIComponent(stale.group.id)}/confirm`, person);
+			must(answered.status === 200 && answered.body.results?.length === 2, `a group whose object changed answered ${answered.text.slice(0, 300)}`);
+			const kept = answered.body.results.filter((r: Json) => r.error).map((r: Json) => r.proposal);
+			const open = (await call("GET", "/v1/proposals", person)).body.proposals.map((p: Json) => p.id);
+			must(answered.body.results.every((r: Json) => r.object || r.error), "a draft is answered with neither its object nor its refusal");
+			must(kept.every((id: string) => open.includes(id)), `refused drafts ${kept} aren't all kept open`);
+			await call("POST", `/v1/proposals/groups/${encodeURIComponent(stale.group.id)}/dismiss`, person);
+		}
+	});
+	await check("a group dismiss closes its open drafts, and withdraw takes a group", async () => {
+		const made = await toolData(`${prefix}_propose`, { title: "Conformance dismiss", drafts: await batchOf(2) });
+		const dismissed = await call("POST", `/v1/proposals/groups/${encodeURIComponent(made.group.id)}/dismiss`, person);
+		must(dismissed.status === 200 && dismissed.body.dismissed?.length === 2, `the group dismiss answered ${dismissed.text.slice(0, 300)}`);
+		const second = await toolData(`${prefix}_propose`, { title: "Conformance withdraw", drafts: await batchOf(2) });
+		const withdrawn = await toolData(`${prefix}_withdraw`, { group_id: second.group.id });
+		must(withdrawn.withdrawn?.length === 2, `withdrawing a group answered ${JSON.stringify(withdrawn)}`);
+		const closed = (await toolData(`${prefix}_activity`, {})).closed.filter((e: Json) => e.group?.id === second.group.id && e.status === "withdrawn");
+		must(closed.length === 2, `activity lists ${closed.length} of the group withdrawn`);
+	});
+
+	await check("activity reports how drafts ended, an agent's withdrawal apart from the person's dismissal", async () => {
+		const b = await body(config.apply);
+		const draft = async () => (await toolData(`${prefix}_propose`, { action: config.apply.action, ...(b.object ? { object: b.object } : {}), params: b.params })).proposal;
+		const dismissed = await draft();
+		const withdrawn = await draft();
+		const d = await call("POST", `/v1/proposals/${encodeURIComponent(dismissed)}/dismiss`, person);
+		must(d.status === 200, `dismissing a draft answered ${d.status} ${d.text}`);
+		await toolData(`${prefix}_withdraw`, { proposal_id: withdrawn });
+		const activity = await toolData(`${prefix}_activity`, {});
+		must(Array.isArray(activity.closed), `${prefix}_activity has no closed`);
+		const status = (id: string) => (activity.closed as Json[]).find((e) => e.id === id);
+		must(status(dismissed)?.status === "dismissed" && status(dismissed)?.closed_at, `the dismissed draft is ${JSON.stringify(status(dismissed))}`);
+		must(status(withdrawn)?.status === "withdrawn" && status(withdrawn)?.closed_at, `the withdrawn draft is ${JSON.stringify(status(withdrawn))}`);
+		must(!(activity.drafts as Json[]).some((e) => e.id === dismissed || e.id === withdrawn), "a closed draft is still among drafts");
+	});
 
 	await check("describe leaves out the actions agents may not take", async () => {
-		const d = await toolData(`${prefix}_describe`, {});
-		for (const [name, a] of Object.entries(d.action_types ?? {}) as [string, Json][]) must(a.agent !== "never", `it lists ${name}, whose tier is never`);
-		for (const name of descriptor.restricted ?? []) must(!(name in (d.action_types ?? {})), `it lists ${name}, which is restricted`);
+		const d = await describeAll();
+		must(d.types && !("tenant" in d) && !("action_types" in d) && !("object_types" in d), `${prefix}_describe answers the descriptor's shape, not an agent's`);
+		for (const [name, a] of Object.entries(d.actions ?? {}) as [string, Json][]) must(a.tier !== "never", `it lists ${name}, whose tier is never`);
+		for (const name of descriptor.restricted ?? []) must(!(name in (d.actions ?? {})), `it lists ${name}, which is restricted`);
+	});
+
+	await check("describe answers an index, or the types asked for with the tenant layer in them", async () => {
+		const index = await toolData(`${prefix}_describe`, {});
+		for (const type of Object.keys(descriptor.object_types)) {
+			const t = index.types?.[type];
+			must(t && typeof t.label === "string" && Array.isArray(t.actions), `the index has no ${type} with its label and actions`);
+			must(t.properties === undefined, `the index answers ${type}'s properties`);
+		}
+		must(index.actions === undefined, "the index answers actions");
+		const type = split(config.visible).type;
+		const one = await toolData(`${prefix}_describe`, { types: [type] });
+		must(Object.keys(one.types ?? {}).join() === type, `asked for ${type}, it answered ${Object.keys(one.types ?? {})}`);
+		must(!("tenant" in one), "it answers a tenant section");
+		for (const [name, p] of Object.entries(propertiesOf(type)) as [string, Json][]) {
+			const got = one.types[type].properties?.[name];
+			must(got?.type === p.type, `${type}.${name} is ${JSON.stringify(got)}`);
+			must(JSON.stringify(got.values ?? []) === JSON.stringify(p.values ?? []), `${type}.${name}'s values are ${JSON.stringify(got.values)}, the merged ones ${JSON.stringify(p.values)}`);
+		}
+		for (const [action, a] of Object.entries(one.actions ?? {}) as [string, Json][]) {
+			must(a.on === type || (!a.on && action.startsWith(`${type}.`)), `asked for ${type}, it answers ${action}`);
+			for (const [name, p] of Object.entries(paramsOf(action)) as [string, Json][]) {
+				if (p.transition) continue; // the agent's are those it may take
+				must(JSON.stringify(a.params?.[name]?.values ?? []) === JSON.stringify(p.values ?? []), `${action}.${name}'s values are ${JSON.stringify(a.params?.[name]?.values)}, the merged ones ${JSON.stringify(p.values)}`);
+			}
+		}
+		const zh = await tool(`${prefix}_describe`, { types: [type], language: "zh" });
+		must(zh.data && !/"(label|name)_zh"/.test(zh.text), `language zh still answers both languages' labels`);
+		const unknown = await tool(`${prefix}_describe`, { types: ["conformance_nothing"] });
+		must(unknown.error === "unknown_type", `an unknown type answered ${unknown.error ?? "results"}`);
 	});
 
 	const never = Object.entries(descriptor?.action_types ?? {}).find(([, a]: [string, Json]) => a.agent === "never");
@@ -779,8 +997,8 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 	await check(
 		"a transition closed to agents is refused and unnamed for them",
 		async () => {
-			const d = await toolData(`${prefix}_describe`, {});
-			must(!transitionsOf(closed.on, closed.prop, d).some((t) => t.id === closed.id), `${prefix}_describe names ${closed.id}, which is closed to agents`);
+			const d = await toolData(`${prefix}_describe`, { types: [closed.on] });
+			must(!(d.types?.[closed.on]?.transitions?.[closed.prop] ?? []).some((t: Json) => t.id === closed.id), `${prefix}_describe names ${closed.id}, which is closed to agents`);
 			const got = await toolData(`${prefix}_get`, { ref: closed.object.ref });
 			const entry = (got.actions ?? []).find((a: Json) => a.action === closed.action);
 			must(!(entry?.open?.[closed.param] ?? []).includes(closed.id), `${prefix}_get opens ${closed.id} to an agent`);
@@ -878,13 +1096,13 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 	await check(
 		"describe marks the actions this agent may apply",
 		async () => {
-			const plain = await toolData(`${prefix}_describe`, {});
-			const allowed = await toolData(`${prefix}_describe`, {}, applier);
-			for (const [name, a] of Object.entries(allowed.action_types ?? {}) as [string, Json][]) {
+			const plain = await describeAll();
+			const allowed = await describeAll(applier);
+			for (const [name, a] of Object.entries(allowed.actions ?? {}) as [string, Json][]) {
 				must(typeof a.agent_applies === "boolean", `${name} has no agent_applies`);
-				if (a.agent === "propose") {
+				if (a.tier === "propose") {
 					must(a.agent_applies === true, `${name} isn't agent_applies for an agent whose grant holds ${prefix}:apply`);
-					must(plain.action_types?.[name]?.agent_applies === false, `${name} is agent_applies for an agent whose grant doesn't hold ${prefix}:apply`);
+					must(plain.actions?.[name]?.agent_applies === false, `${name} is agent_applies for an agent whose grant doesn't hold ${prefix}:apply`);
 				}
 			}
 		},
@@ -1022,6 +1240,12 @@ const breaks: Record<string, string> = {
 	"transition-label": "descriptor meets the schema",
 	"label-effect": "a label parameter's value",
 	partial: "a broken tenant layer is served partially",
+	"filter-ops": "filter_ops are what search takes",
+	"count-by": "count_by counts add up to the total",
+	"closed-status": "activity reports how drafts ended",
+	"tool-meta": "generated tools name their module and role in _meta",
+	"group-stop": "a group confirm answers every draft",
+	"batch-partial": "a batch is one group, and a refused batch stores nothing",
 };
 
 // Configs that don't fit the unbroken stub, and the check each must fail first.
