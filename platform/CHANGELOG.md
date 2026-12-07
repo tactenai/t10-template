@@ -4,6 +4,12 @@ What each release of the template changes, newest first, and what a project must
 
 Releases are git tags on the template; how to make one, and how a project takes it, is [`docs/template-updates.md`](docs/template-updates.md). A change that needs nothing from a project bumps the last number; one that asks a project to do something bumps the middle one and says what under **In a project**.
 
+## Unreleased
+
+- **A project's web app is where its people start.** With exactly one module with a web app, the bundle sets auth-server's `AUTH_DEFAULT_APP` to it (`MODULE_START_APP` in `modules.env`), so signing in without opening a page lands in that app instead of Workbench. `START_APP` in `site/config/settings.env` names another module with a web app, or `none` to keep Workbench; a module without one is refused. A tenant admin can still change it for their tenant (Administration → Organization → Start page), and each person on their account page. It takes effect with an auth-server that reads `AUTH_DEFAULT_APP` (Dec 7 or later); an older one ignores it.
+
+**In a project:** nothing, unless you want Workbench to stay the start: set `START_APP=none`.
+
 ## v0.17.0 (Dec 5, 2026)
 
 - **t10-modkit v0.12.1**, which makes a module's ontology easier for agents:

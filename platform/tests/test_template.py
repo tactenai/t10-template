@@ -373,6 +373,7 @@ class StandardWiring(TestCase):
         self.assertIn("MODULE_WORKBENCH_URLS=automations=", lists)
         self.assertNotIn("crm=http://t10-crm", lists.split("MODULE_WORKBENCH_URLS=")[1].split("\n")[0])
         self.assertNotIn("MODULE_APP_URLS=crm", lists)
+        self.assertIn("MODULE_START_APP=\n", lists)  # no web app, so Workbench
         self.assertNotIn('"crm"', (bundle / "agent-routes.json").read_text())
         self.assertNotIn("t10-crm-web", (bundle / "clients.yaml").read_text())
         self.assertNotIn("agent-ti-crm", (bundle / "clients.yaml").read_text())
@@ -385,6 +386,28 @@ class StandardWiring(TestCase):
         self.assertNotRegex(values, r"(?m)^CRM_WEB_CLIENT_SECRET=")
         self.assertNotRegex(values, r"(?m)^CRM_SESSION_KEY=")
         self.assertNotRegex(values, r"(?m)^AGENT_TI_CRM_SECRET=")
+
+    def test_start_app(self):
+        """One web app is where people start; START_APP names another or none."""
+        lists = (self.p.render() / "modules.env").read_text()
+        self.assertIn("MODULE_START_APP=crm\n", lists)
+        self.p.write("site/config/settings.env", self.p.read("site/config/settings.env") + "START_APP=none\n")
+        self.assertIn("MODULE_START_APP=\n", (self.p.render() / "modules.env").read_text())
+        self.p.write("site/config/settings.env", self.p.read("site/config/settings.env").replace("START_APP=none", "START_APP=nope"))
+        r = self.p.run(*PY, "platform/scripts/render.py", "local", check=False)
+        self.assertIn("START_APP=nope: name a module with a web app (crm)", r.stderr)
+
+    def test_start_app_rule(self):
+        """Zero, one or two web apps, with and without START_APP."""
+        sys.path.insert(0, str(ROOT / "platform" / "scripts"))
+        from render import start_app
+        self.assertEqual(start_app("", []), "")
+        self.assertEqual(start_app("", ["crm"]), "crm")
+        self.assertEqual(start_app("", ["crm", "deals"]), "")
+        self.assertEqual(start_app("deals", ["crm", "deals"]), "deals")
+        self.assertEqual(start_app("none", ["crm"]), "")
+        with self.assertRaises(SystemExit):
+            start_app("nope", ["crm"])
 
     def test_web_only(self):
         """No tools: nothing for the tools gateway or the harnesses' grants."""

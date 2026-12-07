@@ -34,6 +34,7 @@ The foundation already exposes everything a module needs as configuration. Each 
 | `auth-server` | `AUTH_PERMISSIONS_DIR`: a folder of module catalogs | `<id>.yaml`, its permissions, role templates, and its `app` and `agent` blocks |
 | `auth-server` | `AUTH_CLIENTS_FILE`: OAuth clients and runtimes | Its web client, its runtimes, and its actions (such as `crm:read`) on every runtime that calls its tools |
 | `auth-server` | `AUTH_APP_URLS` | `<id>=<public URL of the app>` for the landing page |
+| `auth-server` | `AUTH_DEFAULT_APP` | Where people start after signing in when neither they nor their tenant chose: `START_APP` in `site/config/settings.env` (a module with a web app, or `none` for Workbench), else the project's one web app if it has exactly one |
 | `auth-server` (contains `authctl`) | `authctl service-add` | Service accounts `<service>` and `agent-ti-<id>`, created by its own seed step instead of `auth-setup`'s fixed list |
 | `workbench` | `MODULE_URLS` | `<id>=http://<service>:<port>` |
 | `agent-ti` + `t10-agents` | The agents folder `/etc/agent-ti/agents`, and `${VAR}` substitution in `agent.json` | Its agent folder, and `<ID>_AUTH_CLIENT_SECRET` |

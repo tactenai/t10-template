@@ -39,7 +39,8 @@ its folder's, as its standard wiring and secrets do, so site/ can add to or chan
     ports.env          the local ports and addresses PORT_OFFSET moves (lib.port_offset), read
                        after every part's settings.env
     modules.env        MODULE_* variables, appended to the foundation's lists in foundation/compose/base.yml:
-                       what each part's part.env adds, and what each module's pack says
+                       what each part's part.env adds, and what each module's pack says; and
+                       MODULE_START_APP, auth-server's AUTH_DEFAULT_APP (start_app)
     Caddyfile          on a server (dev, prod): one site per public address, from each part's
                        public.json and each module's web app, proxied to its service
 
@@ -288,6 +289,19 @@ def service_env(service, env_name):
     return merged_env(layers, merged)
 
 
+def start_app(chosen, web_apps):
+    """auth-server's AUTH_DEFAULT_APP: where people start after signing in when neither they nor
+    their tenant chose. START_APP names a module with a web app, or none for Workbench; unset, a
+    project with exactly one web app starts in it."""
+    if chosen == "none":
+        return ""
+    if chosen:
+        if chosen not in web_apps:
+            sys.exit(f"START_APP={chosen}: name a module with a web app ({', '.join(web_apps) or 'there are none'}), or none")
+        return chosen
+    return web_apps[0] if len(web_apps) == 1 else ""
+
+
 def caddyfile(settings):
     """Caddy's config: a site per public address, proxied to the service behind it. https
     addresses get a certificate (Let's Encrypt, or Caddy's own CA for *.localhost); wss is the
@@ -380,6 +394,7 @@ def main(env_name):
     clients = json.loads((lib.FOUNDATION / "clients.json").read_text())
     routes = json.loads((lib.FOUNDATION / "agent-routes.json").read_text())
     lists = {k: [] for k in lib.LISTS}
+    web_apps = []  # modules with a web app, in order, for the start app
     perms = {}
     grants = []
     packs = {folder: (pack, m) for folder, pack, m in lib.modules()}
@@ -417,6 +432,7 @@ def main(env_name):
             if wiring.has(m, "web"):
                 lists["WORKBENCH_URLS"].append(f"{mid}=http://{service}:{port}")
                 lists["APP_URLS"].append(f"{mid}={settings[wiring.public_url_setting(m)]}")
+                web_apps.append(mid)
             for a in wiring.agents(m):
                 add_route(routes, a)
                 # The agent's own grant gets what its tools need, in the bundle's copy of its agent.json.
@@ -456,6 +472,7 @@ def main(env_name):
     files["agent-routes.json"] = ((json.dumps(routes, indent=2) + "\n").encode(), 0o644)
     lines = ["# Written by scripts/render.py. Don't edit."]
     lines += [f"MODULE_{k}={','.join(dict.fromkeys(v))}" for k, v in lists.items()]
+    lines.append(f"MODULE_START_APP={start_app(settings.get('START_APP', ''), web_apps)}")
     # auth-server reads clients.yaml only at start, and Compose doesn't see a mounted file change,
     # so its hash is a variable on auth-server: a new client secret or module recreates it.
     lines.append("T10_CLIENTS_SHA=" + hashlib.sha256(files["clients.yaml"][0]).hexdigest()[:16])

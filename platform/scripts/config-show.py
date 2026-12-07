@@ -17,7 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import lib  # noqa: E402
 
 ENV = os.environ.get("ENV", "local")
-MODULE_KEYS = ("GRANT_", "TOOL_", "AGENT_URLS", "MODULE_URLS", "AUTH_APP_URLS")
+MODULE_KEYS = ("GRANT_", "TOOL_", "AGENT_URLS", "MODULE_URLS", "AUTH_APP_URLS", "AUTH_DEFAULT_APP")
 
 
 def main(service):

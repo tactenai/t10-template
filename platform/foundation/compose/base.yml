@@ -102,6 +102,8 @@ services:
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL}
       # Modules with their own web app, for the landing page.
       AUTH_APP_URLS: ${MODULE_APP_URLS}
+      # Where people start after signing in when neither they nor their tenant chose (START_APP).
+      AUTH_DEFAULT_APP: ${MODULE_START_APP:-}
       # Changes with clients.yaml, which it reads only at start, so `make up` recreates it then.
       T10_CLIENTS_SHA: ${T10_CLIENTS_SHA}
       AUTH_WORKBENCH_URL: ${WORKBENCH_PUBLIC_URL}
