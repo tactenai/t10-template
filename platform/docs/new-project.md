@@ -7,14 +7,14 @@ A project is this template plus four things of its own: `modules/` (each module'
 ## 1. Before you start
 
 - Docker with Compose 2.24 or later and the buildx plugin (modules build with BuildKit; `make doctor` checks it), Python 3 and git. Nothing else: modules build and test inside Docker.
-- Read access to `xiant10/t10-template` (it's private), and to any module's repo or image the project uses from elsewhere.
+- Read access to `tactenai/t10-template` (it's private), and to any module's repo or image the project uses from elsewhere.
 - Optional, to plan changes as specs: Node 20.19 or later and `npm install -g @fission-ai/openspec@2.2.0` ([`openspec.md`](openspec.md)).
 - For a server later: an SSH login to the host, which needs Docker, rsync and `docker login ghcr.io`.
 
 ## 2. Make the project
 
 ```sh
-git clone -o template https://github.com/xiant10/t10-template.git myproject
+git clone -o template https://github.com/tactenai/t10-template.git myproject
 cd myproject
 git remote add origin <your project's repo>
 git push -u origin main

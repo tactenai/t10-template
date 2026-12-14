@@ -220,12 +220,12 @@ class Parts(TestCase):
         self.assertEqual([k for k, v in prod.items() if "@sha256:" not in v], [])
         self.assertEqual(self.p.script("lib.py", "version", "dev", "T10_COLLAB").stdout.strip(), prod["T10_COLLAB"])
         # A site layer wins for its own environment only, and check refuses a tag on a server.
-        self.p.write("site/config/prod/versions.env", "T10_COLLAB=ghcr.io/xiant10/t10-collab:latest\n")
-        self.assertEqual(self.p.script("lib.py", "version", "prod", "T10_COLLAB").stdout.strip(), "ghcr.io/xiant10/t10-collab:latest")
+        self.p.write("site/config/prod/versions.env", "T10_COLLAB=ghcr.io/tactenai/t10-collab:latest\n")
+        self.assertEqual(self.p.script("lib.py", "version", "prod", "T10_COLLAB").stdout.strip(), "ghcr.io/tactenai/t10-collab:latest")
         self.assertEqual(self.p.script("lib.py", "version", "dev", "T10_COLLAB").stdout.strip(), prod["T10_COLLAB"])
         r = self.p.run(*PY, "platform/scripts/check.py", check=False, ENV="prod")
         self.assertIn("FAIL every image prod runs is pinned by digest", r.stdout)
-        self.assertIn("T10_COLLAB=ghcr.io/xiant10/t10-collab:latest", r.stdout)
+        self.assertIn("T10_COLLAB=ghcr.io/tactenai/t10-collab:latest", r.stdout)
 
     def test_owned(self):
         self.assertEqual(self.p.script("lib.py", "owned").stdout.split(), ["README.md", "modules", "site", "openspec", ".github/workflows/ci.yml"])

@@ -28,7 +28,7 @@ Updates arrive as a git merge, so the project keeps the shared history. Never fo
 ## Starting a project
 
 ```sh
-git clone -o template https://github.com/xiant10/t10-template.git myproject
+git clone -o template https://github.com/tactenai/t10-template.git myproject
 cd myproject
 git remote add origin <your project's repo>
 git push -u origin main

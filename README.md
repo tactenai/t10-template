@@ -92,7 +92,7 @@ The whole walk-through, from cloning to a first deploy, is [`platform/docs/new-p
 
 1. Clone it with the template as a remote named `template`, and give the project its own `origin`:
    ```sh
-   git clone -o template https://github.com/xiant10/t10-template.git myproject
+   git clone -o template https://github.com/tactenai/t10-template.git myproject
    cd myproject && git remote add origin <your project's repo>
    ```
    Set `PROJECT_NAME` and pick the foundation components in `site/config/settings.env`, and replace this README with your project's.

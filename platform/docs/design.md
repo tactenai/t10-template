@@ -18,7 +18,7 @@ A project made from this template deploys one or more business modules on the t1
 
 ## Goals
 
-- **Foundation as images.** Every foundation service comes from `ghcr.io/xiant10/*`: its `latest` on local, and on a server the tag and digest the template pinned. Upgrading a server's foundation means changing a version file.
+- **Foundation as images.** Every foundation service comes from `ghcr.io/tactenai/*`: its `latest` on local, and on a server the tag and digest the template pinned. Upgrading a server's foundation means changing a version file.
 - **The module owns its integration.** A module's permissions, OAuth clients, agent, tool routes and database live in its image and its folder. They aren't stored in `t10-agents`, the workspace's `deploy/k8s/catalog/` or `auth-setup`.
 - **One description, two targets.** Docker Compose for development, demos and a small team's prod, and Kubernetes for real clusters. Kubernetes is made from Compose's resolved config (`scripts/kube.py`), so both run the same images, settings, secrets and module files. Both are built on this machine; a server cluster is planned.
 - **Repeatable.** A new module adds a `modules/<id>/` folder and gets the same commands. A new project starts from the template and adds its modules and `site/`.
@@ -124,12 +124,12 @@ Images are named in each part's `versions.env`, and then in its `config/<layer>/
 
 ```sh
 # foundation/versions.env: local follows each foundation image's latest; third-party images by digest
-T10_AUTH_SERVER=ghcr.io/xiant10/auth-server:latest
+T10_AUTH_SERVER=ghcr.io/tactenai/auth-server:latest
 POSTGRES_IMAGE=postgres:17-alpine@sha256:526f…
 # foundation/config/server/versions.env: a server's set, pinned by digest, tested together
-T10_AUTH_SERVER=ghcr.io/xiant10/auth-server:sha-f1e0b06@sha256:593f…
+T10_AUTH_SERVER=ghcr.io/tactenai/auth-server:sha-f1e0b06@sha256:593f…
 # modules/<id>/versions.env: the module's own image
-T10_CRM=ghcr.io/xiant10/t10-crm:…
+T10_CRM=ghcr.io/tactenai/t10-crm:…
 # site/config/<layer>/versions.env, optional: a pin this project needs to differ (site/versions.env
 # comes before every layer, so it can't change a server's foundation pin)
 ```
