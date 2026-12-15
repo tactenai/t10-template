@@ -229,7 +229,12 @@ for m, url, _ in MODULES:
 # module's answers a turn, calling the module's tool with the scripted model.
 routes = json.loads((lib.GENERATED / ENV / "agent-routes.json").read_text())
 for name in sorted(routes["agents"]):
-    sid = open_session(name)
+    # ai-gateway-agent reads a newly published route document within its feed's 10-second poll.
+    for _ in range(8):
+        sid = open_session(name)
+        if sid.startswith(name + "."):
+            break
+        time.sleep(3)
     check(f"ai-gateway-agent routes {name}", sid.startswith(name + "."), sid)
 for m, folder, a in [(mod, folder, a) for mod, _, folder in MODULES for a in wiring.agents(mod)]:
     # The module's ID in brackets: with several modules, the scripted model calls this one's tool.

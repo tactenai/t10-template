@@ -27,8 +27,8 @@ services:
       # Read even when speech goes through OpenAI.
       DASHSCOPE_API_KEY: unused
       AUTH_URL: http://auth-server:8081
-      # Replies come from the agents, which keep the conversation, so calls are saved with the chat.
-      AGENT_PI_URL: http://agent-pi:9800/agent
+      # Replies come from the agents through the router, which keep the conversation, so calls are saved with the chat.
+      AGENT_URL: http://ai-gateway-agent:18090/agent
       # Routes by session ID to the replica that holds it, from the published route document.
       AGENT_CONTROL_URL: http://t10-agent-control:8085
     depends_on:

@@ -18,7 +18,7 @@ services:
       <<: *auth
       CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL}
       AGENT_CONTROL_URL: http://t10-agent-control:8085
-      GATEWAY_AUDIT_URL: http://ai-gateway-llm:18080
+      MODEL_GATEWAY_URL: http://ai-gateway-llm:18080
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8086/readyz"]
       <<: *health
@@ -28,3 +28,11 @@ services:
   auth-server:
     environment:
       AUTH_CONSOLE_URL: ${CONSOLE_PUBLIC_URL}
+
+  # The console reads model-call and tool-call audit, bodies included, with its own service token.
+  ai-gateway-llm:
+    environment:
+      AUDIT_CONTENT_READERS: t10-console
+  ai-gateway-tools:
+    environment:
+      AUDIT_CONTENT_READERS: t10-console

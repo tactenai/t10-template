@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/jackc/pgx/v5 v5.12.0
-	github.com/xiant10/t10-modkit __modkit__
+	github.com/tactenai/t10-modkit __modkit__
 )
 
 require (

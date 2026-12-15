@@ -12,7 +12,7 @@ x-harness: &harness
   AUTH_URL: http://auth-server:8081
   LLM_BASE_URL: http://ai-gateway-llm:18080/v1
   AGENT_CONTROL_URL: http://t10-agent-control:8085
-  TOOL_GATEWAY_URL: http://ai-gateway-tools:18095
+  TOOLS_URL: http://ai-gateway-tools:18095
   COLLAB_MCP_URL: http://ai-gateway-tools:18095/mcp/collab
   KNOWLEDGE_MCP_URL: http://ai-gateway-tools:18095/mcp/knowledge
 

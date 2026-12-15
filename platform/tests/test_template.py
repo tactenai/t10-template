@@ -255,7 +255,7 @@ class NewModule(TestCase):
         self.p.new_module("crm")
         pinned = re.search(r"^T10_MODKIT=(\S+)$", self.p.read("platform/foundation/versions.env"), re.M).group(1)
         gomod = self.p.read("modules/crm/src/go.mod")
-        self.assertIn(f"github.com/xiant10/t10-modkit {pinned}\n", gomod)
+        self.assertIn(f"github.com/tactenai/t10-modkit {pinned}\n", gomod)
         self.assertNotIn("replace", gomod)
         self.assertNotIn("kit", self.p.read("modules/crm/src/Dockerfile").replace("t10-modkit", ""))
         self.assertFalse((self.p.dir / "platform" / "kit").exists())
@@ -507,7 +507,7 @@ class StandardWiring(TestCase):
     def test_check_warns_on_an_older_modkit(self):
         pinned = re.search(r"^T10_MODKIT=(\S+)$", self.p.read("platform/foundation/versions.env"), re.M).group(1)
         self.p.write("platform/foundation/versions.env", self.p.read("platform/foundation/versions.env").replace(f"T10_MODKIT={pinned}", "T10_MODKIT=v0.2.0"))
-        gomod = self.p.read("modules/crm/src/go.mod").replace(f"github.com/xiant10/t10-modkit {pinned}", "github.com/xiant10/t10-modkit v0.1.0")
+        gomod = self.p.read("modules/crm/src/go.mod").replace(f"github.com/tactenai/t10-modkit {pinned}", "github.com/tactenai/t10-modkit v0.1.0")
         self.p.write("modules/crm/src/go.mod", gomod)
         self.p.secrets()
         r = self.p.run("make", "check", check=False)
@@ -840,7 +840,7 @@ class Docs(unittest.TestCase):
         (re.compile(r"(?<![\w/])src/(?:<\w+>|crm\b)"), "modules/<id>/src/"),
         (re.compile(r"\.\./\.\./kit/go"), "../../../platform/kit/go"),
         # The template's Go kit became t10-modkit (v0.11.0).
-        (re.compile(r"platform/kit\b|\bt10kit\b|kit/go\b"), "t10-modkit (github.com/xiant10/t10-modkit) and its docs/api.md"),
+        (re.compile(r"platform/kit\b|\bt10kit\b|kit/go\b"), "t10-modkit (github.com/tactenai/t10-modkit) and its docs/api.md"),
     )
 
     def setUp(self):
