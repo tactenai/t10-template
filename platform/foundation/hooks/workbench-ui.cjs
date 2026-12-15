@@ -31,7 +31,9 @@ const say = (name, ok, detail = "") => console.log(JSON.stringify({ name, ok: !!
   const home = `${WORKBENCH}/t/${encodeURIComponent(TENANT)}/`;
   const ok =
     (await step("a browser signs in to Workbench", async () => {
-      await page.goto(WORKBENCH + "/", { waitUntil: "networkidle" });
+      // Workbench's own sign-in, back to the tenant's home: without a next, signing in ends at the
+      // start app, which is the project's own app when it has one (AUTH_DEFAULT_APP).
+      await page.goto(`${WORKBENCH}/auth/login?next=${encodeURIComponent(`/t/${TENANT}/`)}`, { waitUntil: "networkidle" });
       await page.fill("input[name=name]", ADMIN);
       await page.fill("input[name=password]", PASSWORD);
       await page.getByRole("button", { name: "Sign in", exact: true }).click();

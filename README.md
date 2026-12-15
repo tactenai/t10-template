@@ -111,7 +111,7 @@ make seed-demo                      # sample accounts
 make smoke                          # end-to-end checks
 ```
 
-`make up` leaves `LLM_API_KEY` empty in `site/secrets/local.env` for an OpenAI-compatible key; until it's set, every local command uses a scripted model.
+`make up` leaves `LLM_API_KEY` empty in `site/secrets/local.env` for an OpenAI-compatible key, and `ANTHROPIC_API_KEY` for Claude ([`platform/docs/new-project.md`](platform/docs/new-project.md) has its settings); until one is set, every local command uses a scripted model.
 
 | Address | What |
 | --- | --- |

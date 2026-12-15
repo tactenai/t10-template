@@ -89,11 +89,11 @@ for folder in sorted(lib.MODULES.iterdir()) if lib.MODULES.exists() else []:
     gomod = folder / lib.read_env(folder / "source.env").get("SRC", "src") / "go.mod"
     if not gomod.exists():
         continue
-    found = re.search(r"^\s*(?:require\s+)?github\.com/xiant10/t10-modkit\s+(\S+)", gomod.read_text(), re.M)
+    found = re.search(r"^\s*(?:require\s+)?github\.com/tactenai/t10-modkit\s+(\S+)", gomod.read_text(), re.M)
     have = found.group(1) if found else ""
     if semver(have) and semver(pinned) and semver(have) < semver(pinned):
         print(f"warn modules/{folder.name} requires t10-modkit {have}, older than the template's {pinned}: "
-              f"cd {gomod.parent.relative_to(lib.ROOT)} && go get github.com/xiant10/t10-modkit@{pinned} && go mod tidy")
+              f"cd {gomod.parent.relative_to(lib.ROOT)} && go get github.com/tactenai/t10-modkit@{pinned} && go mod tidy")
 
 # 2. Secrets.
 allow = ["--allow-empty=LLM_API_KEY"] if os.environ.get("SCRIPTED") else []

@@ -686,6 +686,26 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 		meType ? undefined : "no type has a reference to auth:user",
 	);
 
+	const withSearches = Object.entries(descriptor?.object_types ?? {}).filter(([, t]: [string, Json]) => Object.keys(t.searches ?? {}).length > 0);
+	await check(
+		"named searches run as declared, and an unknown name is refused",
+		async () => {
+			for (const [type, t] of withSearches as [string, Json][]) {
+				for (const [name, s] of Object.entries(t.searches) as [string, Json][]) {
+					const a = await tool(`${prefix}_search`, { type, named: name });
+					must(a.data !== undefined, `${type}'s ${name} answered ${a.error ?? a.text.slice(0, 200)}`);
+					// The same body sent as a search answers the same total: the name ran its own body.
+					const direct = await searchOf(type, s.body);
+					must(direct.status === 200, `${type}'s ${name} body as a search answered ${direct.status} ${direct.text.slice(0, 200)}`);
+					must(a.data.total === direct.body.total, `${type}'s ${name} answered ${a.data.total} matches, its body ${direct.body.total}`);
+				}
+				const unknown = await tool(`${prefix}_search`, { type, named: "conformance_nothing" });
+				must(unknown.error === "unknown_search" && Array.isArray(unknown.details?.allowed), `an unknown name answered ${unknown.error ?? "results"}`);
+			}
+		},
+		withSearches.length > 0 ? undefined : "no type declares named searches",
+	);
+
 	await check("tools are generated and listed the same with no token and an agent's", async () => {
 		const anonymous = await listTools();
 		const names = anonymous.map((t) => t.name);
@@ -693,6 +713,19 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 		if (!generatedNames().includes(`${prefix}_act`)) must(!names.includes(`${prefix}_act`), `${prefix}_act is listed with no action an agent may apply`);
 		const withToken = await listTools(agent);
 		must(JSON.stringify(withToken) === JSON.stringify(anonymous), "the list with an agent's token differs from the one with no token");
+	});
+
+	// A simulated run (openspec change improve-agent-setup) forwards a tool only when its listing
+	// says readOnlyHint, so a generated tool that writes must never claim it.
+	await check("generated tools that read say so, and tools that write don't", async () => {
+		const reads = new Set(["search", "get", "describe", "links", "activity"]);
+		const generated = new Set(generatedNames());
+		for (const t of await listTools()) {
+			if (!generated.has(t.name)) continue;
+			const role = t.name.slice(prefix.length + 1);
+			const hint = t.annotations?.readOnlyHint === true;
+			must(hint === reads.has(role), `${t.name} has readOnlyHint ${hint}, and a ${role} tool ${reads.has(role) ? "only reads" : "can write"}`);
+		}
 	});
 
 	await check("generated tools name their module and role in _meta, and no other tool does", async () => {
@@ -1094,6 +1127,21 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 	};
 
 	await check(
+		"act with check validates and changes nothing",
+		async () => {
+			const c = config.auto_apply!;
+			const b = await body(c);
+			const checked = await toolData(`${prefix}_act`, { action: c.action, ...(b.object ? { object: b.object, revision: b.revision } : {}), params: b.params, check: true }, applier);
+			must(checked.valid === true && Array.isArray(checked.errors), `a check of the auto_apply fixture answered ${JSON.stringify(checked).slice(0, 200)}`);
+			if (b.object) {
+				const after = await call("GET", objectPath(b.object), person);
+				must(after.body?.revision === b.revision, `a check moved ${b.object} from revision ${b.revision} to ${after.body?.revision}`);
+			}
+		},
+		noAutoApply ?? (config.auto_apply ? undefined : "the config names no auto_apply action"),
+	);
+
+	await check(
 		"describe marks the actions this agent may apply",
 		async () => {
 			const plain = await describeAll();
@@ -1155,6 +1203,16 @@ export async function runSuite(base: string, config: Config, log: (line: string)
 			const entry = mine[0];
 			must(entry && entry.action === c.action && typeof entry.agent === "string" && entry.agent !== "", `GET /v1/done's newest entry is ${JSON.stringify(entry)}, not ${c.action} with its agent`);
 			if (got.data.undo) must(entry.undo_id === got.data.undo.id && Date.parse(entry.undo_expires_at) > Date.now(), "the entry doesn't carry its undo ID and window");
+			must(entry.undone_at === undefined, `an entry nobody undid has undone_at: ${JSON.stringify(entry)}`);
+			if (got.data.undo) {
+				// Undone, it stays in the list with when, and without its undo ID. A few seconds allow for clock skew.
+				const sent = Date.now() - 5000;
+				const undone = await call("POST", `/v1/undo/${encodeURIComponent(got.data.undo.id)}`, person);
+				must(undone.status === 200, `POST /v1/undo answered ${undone.status}`);
+				const after = (await doneList(person)).find((d) => d.id === entry.id);
+				must(after !== undefined && after.undo_id === undefined && typeof after.undone_at === "string" && Date.parse(after.undone_at) >= sent,
+					`after the undo the entry is ${JSON.stringify(after)}, not kept with undone_at and no undo_id`);
+			}
 			must(!(await doneList(outsider)).some((d) => d.id === entry.id), "GET /v1/done lists another person's entry");
 			must((await call("GET", "/v1/done", agent)).status === 401, "a delegated token read GET /v1/done");
 		},
@@ -1244,8 +1302,11 @@ const breaks: Record<string, string> = {
 	"count-by": "count_by counts add up to the total",
 	"closed-status": "activity reports how drafts ended",
 	"tool-meta": "generated tools name their module and role in _meta",
+	"read-only": "generated tools that read say so, and tools that write don't",
 	"group-stop": "a group confirm answers every draft",
 	"batch-partial": "a batch is one group, and a refused batch stores nothing",
+	"named-ignored": "named searches run as declared",
+	"check-applies": "act with check validates and changes nothing",
 };
 
 // Configs that don't fit the unbroken stub, and the check each must fail first.

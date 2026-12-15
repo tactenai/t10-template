@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xiant10/t10-modkit/module"
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/search"
+	"github.com/tactenai/t10-modkit/module"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/search"
 )
 
 // The module's ontology (platform/docs/module.md, "Model its ontology"): its records as object

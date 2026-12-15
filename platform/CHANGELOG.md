@@ -4,7 +4,22 @@ What each release of the template changes, newest first, and what a project must
 
 Releases are git tags on the template; how to make one, and how a project takes it, is [`docs/template-updates.md`](docs/template-updates.md). A change that needs nothing from a project bumps the last number; one that asks a project to do something bumps the middle one and says what under **In a project**.
 
-## Unreleased
+## v0.18.0 (Dec 15, 2026)
+
+- **The foundation comes from `ghcr.io/tactenai`**, where t10's repositories moved on Dec 14. Local follows its `latest`; servers pin t10-deploy's release **v2026.12.15**, the set t10-quickstart runs. The `ghcr.io/xiant10` images get no more updates.
+- **Services sign in to each other with service tokens** (the foundation's unify-service-plumbing): each service's own auth-server account (`AUTH_CLIENT_SECRET`) replaces the shared keys `MODEL_GATEWAY_KEY` and `AUDIT_CONSOLE_KEY`, and the services admit accounts by name (`MODEL_KEY_CHECKERS`, `AUDIT_CONTENT_READERS`). t10-agent-control gets its own account, with a new secret `T10_AGENT_CONTROL_SECRET`. Renamed: `TOOL_GATEWAY_URL` is `TOOLS_URL`, ai-gateway-agent's `AI_GATEWAY_LLM_URL` and the console's `GATEWAY_AUDIT_URL` are `MODEL_GATEWAY_URL`, t10-knowledge's `LISTEN_ADDR` is `KNOWLEDGE_LISTEN_ADDR`, and the voice worker's `AGENT_PI_URL` is `AGENT_URL`, through ai-gateway-agent. An image older than Dec 14 doesn't read these.
+- **Claude.** The model gateway has an `anthropic` provider. `SMART_PROVIDER=anthropic` (and `FAST_PROVIDER`) with the secret `ANTHROPIC_API_KEY` answers the aliases with Claude; `ANTHROPIC_BASE_URL` points it at an Anthropic-compatible service. `LLM_API_KEY` may then stay empty: a secret may name another that stands in for it (`or`), and the scripted model is off while either key is set ([`docs/new-project.md`](docs/new-project.md)).
+- **t10-modkit v0.17.0**, at its new path `github.com/tactenai/t10-modkit`: service-token helpers, and `GET /v1/done` says when an entry was undone (`undone_at`). The ontology conformance suite is the workspace's of Dec 15: agent notes, named searches, `undone_at`, and a module listing `auto_apply` with no `auto_apply` fixture skips that check instead of failing.
+- **The agents are told the date** (t10-agents), and collab's work events wake agent teammates and event automations (`EVENT_SOURCES`).
+- `make smoke` waits for ai-gateway-agent to read a new route document (its feed polls every 10 seconds), and signs in to Workbench with a `next`, since with a project app the sign-in otherwise ends there.
+- **A project's web app is where its people start.** With exactly one module with a web app, the bundle sets auth-server's `AUTH_DEFAULT_APP` to it (`MODULE_START_APP` in `modules.env`), so signing in without opening a page lands in that app instead of Workbench. `START_APP` in `site/config/settings.env` names another module with a web app, or `none` to keep Workbench; a module without one is refused. A tenant admin can still change it for their tenant (Administration → Organization → Start page), and each person on their account page.
+
+**In a project:**
+
+1. Delete `AUDIT_CONSOLE_KEY` from each `site/secrets/<env>.env` (`make secrets-edit ENV=<env>` for an encrypted one), or `make up` and `make check` stop on it. `make up` adds `T10_AGENT_CONTROL_SECRET` locally; on a server, `make secrets-init ENV=<env>` does, then deploy.
+2. In each module, change its imports and `go.mod` from `github.com/xiant10/t10-modkit` to `github.com/tactenai/t10-modkit`, then `go get github.com/tactenai/t10-modkit@v0.17.0 && go mod tidy` in `modules/<id>/src/`, `make update-ontology MODULE=<id>` and `make contract MODULE=<id>`.
+3. Rename any of the settings above you set in `site/`, and move a server override of a foundation image in `site/config/server/versions.env` to `ghcr.io/tactenai`, or remove it to take these pins.
+4. To keep Workbench as the start, set `START_APP=none`.
 
 - **A project's web app is where its people start.** With exactly one module with a web app, the bundle sets auth-server's `AUTH_DEFAULT_APP` to it (`MODULE_START_APP` in `modules.env`), so signing in without opening a page lands in that app instead of Workbench. `START_APP` in `site/config/settings.env` names another module with a web app, or `none` to keep Workbench; a module without one is refused. A tenant admin can still change it for their tenant (Administration → Organization → Start page), and each person on their account page. It takes effect with an auth-server that reads `AUTH_DEFAULT_APP` (Dec 7 or later); an older one ignores it.
 

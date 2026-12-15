@@ -27,9 +27,11 @@ audit:
   stats_window: 5m
   # Prompts and replies stay in audit when store_bodies is on.
   store_bodies: true
-  # The audit UI is reached through the platform console, which sends this key.
-  # Without it the UI isn't served.
-  console_key: "${AUDIT_CONSOLE_KEY}"
+  # Other t10 services read audit at /v1/audit/* with their own service tokens from
+  # auth-server, admitted by account, comma separated. Content readers (t10-console) get
+  # bodies and alone run the audit UI; facts readers (such as t10-ops) get none.
+  readers: "${AUDIT_READERS}"
+  content_readers: "${AUDIT_CONTENT_READERS}"
 
 providers:
   openai:
@@ -48,6 +50,16 @@ providers:
     idle_conn_timeout: 90s
     native_responses_api: true
 
+
+  # Claude through Anthropic's Messages API, with ANTHROPIC_API_KEY. ANTHROPIC_BASE_URL points it
+  # at an Anthropic-compatible service instead (its address plus /v1), and ANTHROPIC_AUTH=bearer
+  # sends the key as a bearer token, as some of them want.
+  anthropic:
+    base_url: "${ANTHROPIC_BASE_URL:-https://api.anthropic.com/v1}"
+    auth: "${ANTHROPIC_AUTH:-x-api-key}"
+    api_key: "${ANTHROPIC_API_KEY}"
+    max_output_tokens: ${ANTHROPIC_MAX_OUTPUT_TOKENS:-0}
+    timeout: 220s
 
   openrouter:
     base_url: "https://openrouter.ai/api/v1"
@@ -71,14 +83,14 @@ providers:
 models:
   # Standard platform model aliases for agents (agent-pi, agent-ti, etc.)
   smart:
-    providers: ["openai"]
+    providers: ["${SMART_PROVIDER:-openai}"]
     actual_model:
-      openai: "${SMART_MODEL_NAME}"
+      "${SMART_PROVIDER:-openai}": "${SMART_MODEL_NAME}"
 
   fast:
-    providers: ["openai"]
+    providers: ["${FAST_PROVIDER:-openai}"]
     actual_model:
-      openai: "${FAST_MODEL_NAME}"
+      "${FAST_PROVIDER:-openai}": "${FAST_MODEL_NAME}"
 
   gpt-4o:
     providers: ["openai"]
@@ -256,7 +268,7 @@ run_tokens:
     issuer: "${AUTH_ISSUER}"
     url: "${AUTH_URL}"
     service: ai-gateway-llm
-    client_secret: "${AI_GATEWAY_LLM_CLIENT_SECRET}"
+    client_secret: "${AUTH_CLIENT_SECRET}"
   # Refuse a call that names a tenant with no token. Turn on once every harness
   # sends one.
   required: false
@@ -275,3 +287,6 @@ model_keys:
   cache: "${MODEL_KEYS_CACHE}"
   # Endpoint hosts that may be private or plain HTTP.
   allow_hosts: "${MODEL_ALLOW_HOSTS}"
+  # Service accounts that may list providers and check a tenant's key before it is
+  # stored, with their service tokens: t10-agent-control. Comma separated.
+  checkers: "${MODEL_KEY_CHECKERS}"

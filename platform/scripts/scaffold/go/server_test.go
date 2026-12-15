@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xiant10/t10-modkit/module"
-	"github.com/xiant10/t10-modkit/ontology"
-	"github.com/xiant10/t10-modkit/ontology/proposals"
-	"github.com/xiant10/t10-modkit/ontology/undo"
+	"github.com/tactenai/t10-modkit/module"
+	"github.com/tactenai/t10-modkit/ontology"
+	"github.com/tactenai/t10-modkit/ontology/proposals"
+	"github.com/tactenai/t10-modkit/ontology/undo"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

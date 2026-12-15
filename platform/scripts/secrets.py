@@ -82,8 +82,9 @@ def init(env):
             added += 1
     if added or (lib.encrypts(env) and lib.secrets_file(env).exists()):
         save(env, values, "Written by scripts/secrets.py; existing values are kept.")
+    filled = lambda name: bool(name and lib.parse_env(f"x={values.get(name, '')}")["x"])
     missing = [s["name"] for s in INVENTORY if applies(s, env) and s["generate"] == "provided" and not s.get("optional")
-               and not lib.parse_env(f"x={values[s['name']]}")["x"]]
+               and not filled(s["name"]) and not filled(s.get("or"))]
     print(f"{where(env)}: {added} added" + (f"; fill in {', '.join(missing)} (make secrets-set ENV={env} NAME=…)" if missing else ""))
 
 
@@ -96,7 +97,8 @@ def check(env, allow_empty=()):
     for s in INVENTORY:
         if not applies(s, env):
             continue
-        if not have.get(s["name"]) and not s.get("optional") and s["name"] not in allow_empty:
+        # "or": another secret that may stand in for this one, as ANTHROPIC_API_KEY does for LLM_API_KEY.
+        if not have.get(s["name"]) and not s.get("optional") and s["name"] not in allow_empty and not have.get(s.get("or", "")):
             problems.append(f"{s['name']} is not set")
     off = lib.secrets_off()
     for k, v in have.items():

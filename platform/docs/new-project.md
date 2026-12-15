@@ -58,6 +58,18 @@ The local ports are the template's (38xxx, 37xxx), so two projects made from it 
 
 To use a real model, paste an OpenAI-compatible key as `LLM_API_KEY` in `site/secrets/local.env`: until then every local command uses the scripted model, and `make up` says so. To use another provider or model, override `OPENAI_BASE_URL`, `SMART_MODEL_NAME` and `FAST_MODEL_NAME` in `site/config/ai-gateway-llm.env`.
 
+For Claude, paste an Anthropic key as `ANTHROPIC_API_KEY` instead (`LLM_API_KEY` may then stay empty), and put these in `site/config/ai-gateway-llm.env`:
+
+```sh
+SMART_PROVIDER=anthropic
+FAST_PROVIDER=anthropic
+SMART_MODEL_NAME=claude-sonnet-5-5
+FAST_MODEL_NAME=claude-haiku-5-5
+# ANTHROPIC_BASE_URL=https://your-service.example.com/v1   # an Anthropic-compatible service instead
+```
+
+Voice messages still need a DashScope key (`SPEECH_API_KEY`).
+
 ## 5. Build and add a module
 
 A module is the business part of the project: a service with its own database, web app, tools and agent. Its code goes in `modules/<id>/src/`, in this project's repo, unless several projects share it (then see [`module.md`](module.md#a-module-in-its-own-repo)).

@@ -45,7 +45,7 @@ x-harness: &harness
   AUTH_URL: http://auth-server:8081
   LLM_BASE_URL: http://ai-gateway-llm:18080/v1
   AGENT_CONTROL_URL: http://t10-agent-control:8085
-  TOOL_GATEWAY_URL: http://ai-gateway-tools:18095
+  TOOLS_URL: http://ai-gateway-tools:18095
   COLLAB_MCP_URL: http://ai-gateway-tools:18095/mcp/collab
   KNOWLEDGE_MCP_URL: http://ai-gateway-tools:18095/mcp/knowledge
 
@@ -147,6 +147,8 @@ services:
         fi
     environment:
       MODEL_GATEWAY_URL: http://ai-gateway-llm:18080
+      # It signs in as t10-agent-control's service account (AUTH_CLIENT_SECRET, a secret).
+      AUTH_URL: http://auth-server:8081
     volumes:
       - ./agent-routes.json:/routes.json:ro
     depends_on:
@@ -161,6 +163,8 @@ services:
       <<: *auth
       # Tenants' own model keys, which tenant admins and the console manage.
       AGENT_CONTROL_URL: http://t10-agent-control:8085
+      # The service account that may check a tenant's key before it's stored.
+      MODEL_KEY_CHECKERS: t10-agent-control
     volumes:
       - ./platform/foundation/config/ai-gateway-llm/config.yaml:/etc/ai-gateway/config.yaml:ro
       # Its audit of every model call, kept when the container is recreated.
@@ -193,6 +197,8 @@ services:
       TOOL_SERVERS: collab=t10-collab@http://t10-collab:8082/mcp,knowledge=t10-knowledge@http://t10-knowledge:18050/mcp${MODULE_TOOL_SERVERS:+,${MODULE_TOOL_SERVERS}}
       # Offered together at /mcp/modules.
       TOOL_MODULE_SERVERS: ${MODULE_TOOL_MODULE_SERVERS}
+      # Tenants' connectors and tool policy.
+      AGENT_CONTROL_URL: http://t10-agent-control:8085
     volumes:
       - tools-state:/var/lib/ai-gateway-tools
     # Healthy only once /mcp/modules lists tools too: it answers 503 for a moment after /health
@@ -273,7 +279,7 @@ services:
     env_file: ./env/ai-gateway-agent.env
     environment:
       <<: *auth
-      AI_GATEWAY_LLM_URL: http://ai-gateway-llm:18080
+      MODEL_GATEWAY_URL: http://ai-gateway-llm:18080
       # Routes come from the published route document (agent-routes), modules' included.
       AGENT_CONTROL_URL: http://t10-agent-control:8085
     healthcheck:

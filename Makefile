@@ -6,13 +6,14 @@
 # k8s-local; DEV=1 also builds each module in a repo of its own from its checkout in
 # modules/<id>/src/ (local only).
 # SCRIPTED=1 uses a scripted model, so nothing needs LLM_API_KEY. On local and k8s-local it's on
-# by itself while site/secrets/<env>.env has no LLM_API_KEY; SCRIPTED= (empty) turns it off.
+# by itself while site/secrets/<env>.env has neither LLM_API_KEY nor ANTHROPIC_API_KEY; SCRIPTED= (empty)
+# turns it off.
 # A project adds its own commands in site/project.mk, and a module in modules/<id>/module.mk
 # (included at the end); a `## ` comment after a target lists it in `make help`.
 
 ENV ?= local
 ifeq ($(shell python3 -I -B platform/scripts/lib.py shape $(ENV) 2>/dev/null),local)
-SCRIPTED ?= $(if $(shell sed -n 's/^LLM_API_KEY=..*/x/p' site/secrets/$(ENV).env 2>/dev/null),,1)
+SCRIPTED ?= $(if $(shell grep -Esq '^(LLM|ANTHROPIC)_API_KEY=.+' site/secrets/$(ENV).env 2>/dev/null && echo x),,1)
 endif
 export ENV DEV SCRIPTED MODULE IMAGE CONFIRM SCAFFOLD NO_COMMIT
 COMPOSE := platform/scripts/compose.sh
