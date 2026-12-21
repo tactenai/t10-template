@@ -4,6 +4,17 @@ What each release of the template changes, newest first, and what a project must
 
 Releases are git tags on the template; how to make one, and how a project takes it, is [`docs/template-updates.md`](docs/template-updates.md). A change that needs nothing from a project bumps the last number; one that asks a project to do something bumps the middle one and says what under **In a project**.
 
+## v0.19.0 (Dec 21, 2026)
+
+- **MCP `2026-07-28` beside the older versions.** **t10-modkit v0.18.0** adds `mcpserver`, on the official Go MCP SDK. A module's `/mcp` on `module` now speaks `2026-07-28`, with no handshake or session, and the four versions before it, with the same `module` API. A new module starts on it.
+- **Server pins** (`platform/foundation/config/server/versions.env`) are t10-deploy's release **v2026.12.21.2**, the set t10-quickstart runs. Its harnesses use MCP servers of either version. The tool gateway checks a new request's headers against its body before policy, and forwards only the methods it governs. Tenant connectors find a server's sign-in again and check its issuer.
+- The ontology conformance suite is the workspace's current one. It is unchanged since Dec 15 apart from a skip that v0.18.0 already carried.
+
+**In a project:**
+
+1. In each Go module, `go get github.com/tactenai/t10-modkit@v0.18.0 && go mod tidy` in `modules/<id>/src/`, then `make contract MODULE=<id>`. A module on the older kit keeps working, because the gateway still speaks the older versions to it, but it won't answer a client of `2026-07-28` itself.
+2. After deploying these pins, people connect their tenant connectors again once, and an admin saves each connector's OAuth client secret again: stored ones carry no record of the authorization server they belong to.
+
 ## v0.18.0 (Dec 15, 2026)
 
 - **The foundation comes from `ghcr.io/tactenai`**, where t10's repositories moved on Dec 14. Local follows its `latest`; servers pin t10-deploy's release **v2026.12.15**, the set t10-quickstart runs. The `ghcr.io/xiant10` images get no more updates.
